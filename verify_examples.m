@@ -1,93 +1,126 @@
 /*******************************************************************************
  * verify_examples.m
  *
- * Purpose:
- *   Verification tests for the main theorem. For PSL(2,13) and its subgroups
- *   (D_7, D_6, A_4 at indices 10, 13, 14), verify:
- *   1. Fundamental group is trivial for the product-quotient surface
- *   2. Diagonal form number is positive
- *
- * Method:
- *   - For each subgroup H in {D_7, D_6, A_4}:
- *     - Compute intermediate monodromy for all Galois orbits of curves
- *     - Check Pi1 = 1 for diagonal products (C/H x C/H)/H
- *     - Check DiagonalFormNumber > 0 for all pairs of curves
- *
- * Output:
- *   - Order of Pi1 for each configuration (should be 1)
- *   - Diagonal form number for each pair (should be > 0)
- *   - Overall pass/fail status
- *
- * Dependencies:
- *   - invariants.m: Pi1_v2, DiagonalFormNumber
- *   - intermediate_extensions.m: IntermediateMonodromy
- *   - group_reps.m: FindBelyiCurve, SphGensUptoConj
- *
- * Usage:
- *   load "verify_examples.m";
- *   // Runs all verification tests automatically
+ * Run with load "verify_examples.m";
+ * For each H = D_7, D_6, A_4 in PSL(2,13), check:
+ *   - trivial Pi1 for diagonal products, using every intermediate monodromy
+ *     tuple for the first marked Hurwitz cover as in the original test;
+ *   - the basket and (K^2, c_2, p_g, h^{1,1}, (K-E)^2) for all 36 ordered
+ *     pairs of marked covers, including the partial twists.
  ******************************************************************************/
 
 load "invariants.m";
-import "intermediate_extensions.m": Genus, GenusIntermediateExtension, IntermediateMonodromy, IntermediateMonodromyTake2;
+import "intermediate_extensions.m": IntermediateMonodromy;
+import "group_reps.m": SphGensUptoConj;
 
-import "group_reps.m" : FindBelyiCurve, SphGensUptoConj;
+// A cyclic quotient 1/n(1,a) is unchanged by replacing a by its inverse
+// modulo n. Keep all multiplicities when comparing baskets.
+NormalizedBasket := function(B)
+    return Sort([Min(r, Dual(r)) : r in B]);
+end function;
 
-// Hurwitz curve of genus 14
-G := PSL(2, 13); 
+ExpectedInvariants := function(name, H, pair)
+    if name eq "D7" then
+        // Each cover has one branch point of order seven. The rotation
+        // classes agree exactly when their generators agree up to inversion.
+        rotations := [[g : g in seq | Order(g) eq 7] : seq in pair];
+        if [#s : s in rotations] ne [1,1] then
+            error "Expected one order-seven generator on each side";
+        end if;
+        nodes := [1/2 : t in [1..36]];
+        if IsConjugate(H, rotations[1][1], rotations[2][1]) then
+            return nodes cat [1/7,6/7], <93,111,16,77,2>;
+        end if;
+        return nodes cat [3/7,4/7], <95,109,16,75,10>;
+    elif name eq "D6" then
+        return [1/2 : t in [1..42]] cat [1/3,1/3,2/3,2/3], <112,128,19,88,14>;
+    elif name eq "A4" then
+        return [1/2 : t in [1..18]] cat [1/3 : t in [1..8]] cat
+               [2/3 : t in [1..8]], <110,118,18,80,18>;
+    end if;
+    error "Unexpected subgroup";
+end function;
 
-// get the data of the three Galois oribts of curves 
-repsA := SphGensUptoConj(G, [2,3,5]);
-repsB := SphGensUptoConj(G, [2,3,6]);
-repsC := SphGensUptoConj(G, [2,3,7]);
+G := PSL(2, 13);
 
-allreps := [r : r in repsA] cat [r : r in repsB] cat [r : r in repsC];
-
-subgroup_indices := [10,13,14]; // these are the subgroups, up to conjugacy, that we consider in Theorem A
-
-fail := false;
-
-
-// fundamental group tests:
-
-for i in subgroup_indices do
-    H := (Subgroups(G)[i])`subgroup; // a different choice of representative for the conjugacy class of H will replace these elements with overall conjugates 
-
-    rep := allreps[1];
-    H_seqs, G_seq := IntermediateMonodromy(G, rep, H); // this comutes the sequence of monodromy for the subgroup H
-    for H_seq in H_seqs do
-        
-            OrderPi1 := Order(Pi1_v2([H_seq, H_seq], H));
-            print "Order of Pi1: ", OrderPi1;
-            if OrderPi1 ne 1 then
-                print "FAIL: Pi1 is non-trivial";
-                        fail := true;
-            end if; 
-        print "--------------------------------";
-    end for;
+// Select conjugacy classes by order, independently of Magma's numbering.
+classes := ConjugacyClasses(G);
+byOrder := [[c[3] : c in classes | Order(c[3]) eq n] : n in [2,3,7]];
+if [#s : s in byOrder] ne [1,1,3] then
+    error "Unexpected conjugacy classes for PSL(2,13)";
+end if;
+allreps := [];
+for z in byOrder[3] do
+    reps := SphGensUptoConj(G, [byOrder[1][1], byOrder[2][1], z] : UseElements := true);
+    if #reps ne 2 then
+        error "Expected two marked covers per order-seven class";
+    end if;
+    allreps := allreps cat SetToSequence(reps);
 end for;
-// DIAGONAL NUMBER TESTS:
 
-for i in subgroup_indices do
-    H := (Subgroups(G)[i])`subgroup; // a different choice of representative for the conjugacy class of H will replace these elements with overall conjugates 
+// Order and number of involutions distinguish these three subgroup classes.
+subs := [entry`subgroup : entry in Subgroups(G)];
+for name in ["D7","D6","A4"] do
+    size := name eq "D7" select 14 else 12;
+    involutions := name eq "A4" select 3 else 7;
+    candidates := [U : U in subs | Order(U) eq size and
+                    #[g : g in U | Order(g) eq 2] eq involutions];
+    if #candidates ne 1 then
+        error "Expected a unique subgroup class for", name;
+    end if;
+    H := candidates[1];
 
-    for rep1 in allreps do
-        for rep2 in allreps do // here form all pairs of products of the G-Belyi curves considered up to isomorphism of G-covers
-            H_seqs1, G_seq1 := IntermediateMonodromy(G, rep1, H); // this computes the sequence of monodromy for C -> C/H and C/H -> C/G
-            H_seqs2, G_seq2 := IntermediateMonodromy(G, rep2, H); 
-            H_seq1 := H_seqs1[1]; // different sets of spherical generators with the same conjugacy classes do not change the baseket of singularities which is what is relevant for computing intesection  numbers
-            H_seq2 := H_seqs2[1]; 
-            diag := DiagonalFormNumber([H_seq1, H_seq2], H); // compute the intersection number (K_X - E)^2
-            print "Diagonal form number: ", diag;
-            if diag le 0 then
-                print "FAIL: diagonal form is not positive";
-                fail := true;
+    // IntermediateMonodromy checks genus(C/H) = 0, hence q = 0 for
+    // every product below as required by HodgeDiamond.
+    seqs := [];
+    for i in [1..#allreps] do
+        lifts, _ := IntermediateMonodromy(G, allreps[i], H);
+        if #lifts eq 0 then
+            error "Missing intermediate monodromy for", name, i;
+        end if;
+        if i eq 1 then
+            for H_seq in lifts do
+                orderPi1 := Order(Pi1_v2([H_seq, H_seq], H));
+                print name, "Order of Pi1:", orderPi1;
+                if orderPi1 ne 1 then
+                    error "Nontrivial fundamental group for", name, H_seq;
+                end if;
+            end for;
+        end if;
+        // The numerical invariants depend only on the branch classes.
+        Append(~seqs, lifts[1]);
+    end for;
+
+    checked := 0;
+    mixed := 0;
+    for i in [1..#seqs] do
+        for j in [1..#seqs] do
+            print name, "ordered pair", i, j;
+            pair := [seqs[i], seqs[j]];
+            expectedBasket, expected := ExpectedInvariants(name, H, pair);
+            actualBasket := ComputeBasket(pair[1], pair[2], H);
+            if NormalizedBasket(actualBasket) ne NormalizedBasket(expectedBasket) then
+                error "Basket mismatch for", name, i, j, actualBasket, expectedBasket;
             end if;
-            print "--------------------------------";
+            k2 := K2(pair, H);
+            c2 := k2 - SegreNumber(pair, H);
+            pg, h11 := HodgeDiamond(pair, H);
+            diag := DiagonalFormNumber(pair, H);
+            actual := <k2,c2,pg,h11,diag>;
+            print "K^2, c2, pg, h11, (K-E)^2:", actual;
+            if actual ne expected or diag le 0 then
+                error "Invariant mismatch for", name, i, j, actual, expected;
+            end if;
+            if name eq "D7" and k2 eq 95 then
+                mixed +:= 1;
+            end if;
+            checked +:= 1;
         end for;
     end for;
-
+    if checked ne 36 or (name eq "D7" and mixed ne 24) then
+        error "Unexpected pair counts for", name, checked, mixed;
+    end if;
+    print name, "ordered pairs verified:", checked;
 end for;
 
-
-print "OVERALL FAILURE?: ", fail;
+print "All fundamental group tests and 108 numerical checks passed.";
