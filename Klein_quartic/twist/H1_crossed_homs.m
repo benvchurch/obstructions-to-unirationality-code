@@ -477,6 +477,7 @@ print "Twisted sigma action: M_new = rho(sigma) * M_old =";
 print " ", M_new;
 
 // Verify M_new^n = I (valid Z/n action)
+
 I2 := Mat2 ! 1;
 assert M_new^sigma_order eq I2;
 print "";

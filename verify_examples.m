@@ -73,11 +73,10 @@ for i in subgroup_indices do
 
     for rep1 in allreps do
         for rep2 in allreps do // here form all pairs of products of the G-Belyi curves considered up to isomorphism of G-covers
-            H_seqs1, G_seq1 := IntermediateMonodromy(G, rep1, H); // this comutes the sequence of monodromy for C -> C/H and C/H -> C/G
+            H_seqs1, G_seq1 := IntermediateMonodromy(G, rep1, H); // this computes the sequence of monodromy for C -> C/H and C/H -> C/G
             H_seqs2, G_seq2 := IntermediateMonodromy(G, rep2, H); 
             H_seq1 := H_seqs1[1]; // different sets of spherical generators with the same conjugacy classes do not change the baseket of singularities which is what is relevant for computing intesection  numbers
             H_seq2 := H_seqs2[1]; 
-            
             diag := DiagonalFormNumber([H_seq1, H_seq2], H); // compute the intersection number (K_X - E)^2
             print "Diagonal form number: ", diag;
             if diag le 0 then
